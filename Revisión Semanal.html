@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendarios, Objetivos y Tareas de Equipo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .calendar-grid, .objectives-grid, .tasks-grid {
+            display: grid;
+            grid-template-columns: repeat(1, 1fr);
+            gap: 24px;
+        }
+        @media (min-width: 768px) {
+            .calendar-grid, .objectives-grid, .tasks-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+        @media (min-width: 1024px) {
+            .calendar-grid, .objectives-grid, .tasks-grid {
+                grid-template-columns: repeat(2, 1fr); /* Ahora siempre 2 columnas en pantallas grandes */
+            }
+        }
+        .calendar-wrapper, .objective-card, .task-card {
+            background-color: white;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1-px rgba(0, 0, 0, 0.06);
+            padding: 1.5rem;
+        }
+        .calendar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        .calendar-day-header {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            text-align: center;
+            font-weight: 600;
+            color: #4b5563;
+        }
+        .calendar-days {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 2px;
+        }
+        .calendar-day {
+            padding: 0.5rem;
+            text-align: right;
+            border: 1px solid #e5e7eb;
+            min-height: 100px;
+            position: relative;
+            background-color: #f9fafb;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .calendar-day:hover {
+            background-color: #e5e7eb;
+        }
+        .calendar-day.today {
+            background-color: #d1fae5;
+            font-weight: 700;
+        }
+        .calendar-day.other-month {
+            color: #9ca3af;
+            background-color: #f3f4f6;
+        }
+        .calendar-event {
+            background-color: #3b82f6;
+            color: white;
+            padding: 4px;
+            border-radius: 4px;
+            margin-top: 4px;
+            font-size: 0.75rem;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            cursor: move;
+            position: relative;
+            z-index: 10;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 20;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.4);
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: #fefefe;
+            padding: 20px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 400px;
+        }
+        .close-button {
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .close-button:hover,
+        .close-button:focus {
+            color: #000;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .view-button {
+            transition: transform 0.2s;
+        }
+        .view-button:hover {
+            transform: scale(1.05);
+        }
+        .task-item {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 8px;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 8px;
+            transition: background-color 0.2s;
+        }
+        .task-item:hover {
+            background-color: #f3f4f6;
+        }
+        .task-item.completed span {
+            text-decoration: line-through;
+            color: #9ca3af;
+        }
+        .task-title {
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+        }
+        .task-info {
+            font-size: 0.75rem;
+            color: #6b7280;
+            margin-top: 4px;
+        }
+        .task-status {
+            font-weight: bold;
+        }
+        .status-overdue {
+            color: #ef4444; /* Red 500 */
+        }
+        .status-inprogress {
+            color: #22c55e; /* Green 500 */
+        }
+        .objective-item {
+            font-size: 1rem;
+            font-weight: 500;
+            color: #1f2937;
+            cursor: pointer;
+        }
+        .objective-item:before {
+            content: '🎯';
+            margin-right: 8px;
+        }
+        .objective-item:hover {
+            text-decoration: underline;
+        }
+        .progress-bar {
+            height: 8px;
+            background-color: #e5e7eb;
+            border-radius: 9999px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .progress-fill {
+            height: 100%;
+            transition: width 0.5s ease-in-out;
+            border-radius: 9999px;
+        }
+        .objective-tabs button {
+            padding: 10px 15px;
+            border-radius: 8px 8px 0 0;
+            background-color: #e5e7eb;
+            color: #4b5563;
+            font-weight: 600;
+        }
+        .objective-tabs button.active {
+            background-color: white;
+            color: #1f2937;
+        }
+        .objective-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body class="p-6">
+
+    <!-- Modal de inicio de sesión -->
+    <div id="authModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-2xl font-semibold mb-4">Seleccionar Rol</h2>
+            <p class="mb-4">Por favor, elige tu rol para continuar.</p>
+            <div class="flex justify-center gap-4">
+                <button id="readerModeBtn" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded">Modo Lector</button>
+                <button id="editorModeBtn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded">Modo Editor</button>
+            </div>
+            <form id="passwordForm" class="hidden mt-4">
+                <input type="password" id="passwordInput" placeholder="Contraseña de Editor" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300">
+                <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded mt-2 w-full">Ingresar</button>
+                <p id="passwordError" class="text-red-500 text-sm mt-2 hidden">Contraseña incorrecta.</p>
+            </form>
+        </div>
+    </div>
+    
+    <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">Calendarios y Gestión de Equipo</h1>
+    <p class="text-center text-gray-600 mb-8">Una visión integral de los objetivos, tareas y calendarios de César, David, Hoiler, Gerson y Janette.</p>
+
+    <!-- Filtros de personas -->
+    <div class="bg-white p-6 rounded-xl shadow-lg mb-8">
+        <h3 class="text-xl font-semibold mb-4 text-center">Filtro de Colaboradores</h3>
+        <div id="member-filters" class="flex flex-wrap justify-center gap-4">
+            <!-- Checkboxes generados por JS -->
+        </div>
+    </div>
+
+    <!-- Sección de Objetivos -->
+    <h2 class="text-2xl font-bold text-center text-gray-800 mt-6 mb-6">Objetivos del Equipo</h2>
+    <div class="objectives-grid" id="objectives-container">
+        <!-- Los objetivos se generarán aquí con JavaScript -->
+    </div>
+
+    <!-- Sección de Tareas -->
+    <h2 class="text-2xl font-bold text-center text-gray-800 mt-12 mb-6">Gestión de Tareas</h2>
+    <div class="tasks-grid" id="tasks-container">
+        <!-- Las listas de tareas se generarán aquí con JavaScript -->
+    </div>
+
+    <!-- Sección de Calendarios -->
+    <h2 class="text-2xl font-bold text-center text-gray-800 mt-12 mb-6">Calendarios del Equipo</h2>
+    <div class="flex flex-col md:flex-row justify-center items-center gap-4 mb-8">
+        <button id="view-month" class="view-button bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded-full shadow-lg">Vista Mensual</button>
+        <button id="view-week" class="view-button bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-full shadow-lg">Vista Semanal</button>
+        <button id="view-day" class="view-button bg-purple-500 hover:bg-purple-600 text-white font-bold py-2 px-6 rounded-full shadow-lg">Vista Diario</button>
+    </div>
+    <div class="calendar-grid" id="calendars-container">
+        <!-- Los calendarios se generarán aquí con JavaScript -->
+    </div>
+
+    <!-- Modal para editar/crear eventos -->
+    <div id="eventModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2 class="text-2xl font-semibold mb-4" id="modal-title">Nuevo Evento</h2>
+            <form id="eventForm">
+                <input type="hidden" id="eventId">
+                <input type="hidden" id="eventMember">
+                <div class="mb-4">
+                    <label for="eventTitle" class="block text-gray-700 text-sm font-bold mb-2">Título del Evento:</label>
+                    <input type="text" id="eventTitle" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300" required>
+                </div>
+                <div class="mb-4">
+                    <label for="eventDate" class="block text-gray-700 text-sm font-bold mb-2">Fecha:</label>
+                    <input type="date" id="eventDate" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300" required>
+                </div>
+                <div class="flex justify-between items-center mt-6">
+                    <button type="submit" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">Guardar</button>
+                    <button type="button" id="deleteEvent" class="bg-red-500 hover:bg-red-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline hidden">Eliminar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Modal para agregar/editar objetivos -->
+    <div id="objectiveModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="closeObjectiveModal">&times;</span>
+            <h2 class="text-2xl font-semibold mb-4" id="objective-modal-title">Nuevo Objetivo</h2>
+            <form id="objectiveForm">
+                <input type="hidden" id="objectiveId">
+                <input type="hidden" id="objectiveMember">
+                <div class="mb-4">
+                    <label for="objectiveTitle" class="block text-gray-700 text-sm font-bold mb-2">Título del Objetivo:</label>
+                    <input type="text" id="objectiveTitle" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300" required>
+                </div>
+                <div class="mb-4">
+                    <label for="objectiveType" class="block text-gray-700 text-sm font-bold mb-2">Tipo de Objetivo:</label>
+                    <select id="objectiveType" class="shadow border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300" required>
+                        <option value="anual">Anual</option>
+                        <option value="trimestre">Trimestral</option>
+                        <option value="mes">Mensual</option>
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label for="objectiveProgress" class="block text-gray-700 text-sm font-bold mb-2">Avance (%):</label>
+                    <input type="number" id="objectiveProgress" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300" min="0" max="100" value="0" required>
+                </div>
+                <div class="flex justify-between items-center mt-6">
+                    <button type="submit" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <script type="module">
+        document.addEventListener('DOMContentLoaded', () => {
+            const container = document.getElementById('calendars-container');
+            const tasksContainer = document.getElementById('tasks-container');
+            const objectivesContainer = document.getElementById('objectives-container');
+            const memberFiltersContainer = document.getElementById('member-filters');
+            const members = ['César Chávez', 'David Mogollón', 'Hoiler Delgado', 'Gerson León', 'Janette Morales'];
+            let currentDate = new Date();
+            const events = {}; 
+            const tasks = {};
+            const objectives = {};
+            let isEditor = false;
+            let filteredMembers = [...members]; 
+
+            // --- Lógica de LocalStorage ---
+            function guardarDatos() {
+                try {
+                    localStorage.setItem('events', JSON.stringify(events));
+                    localStorage.setItem('tasks', JSON.stringify(tasks));
+                    localStorage.setItem('objectives', JSON.stringify(objectives));
+                    console.log("Datos guardados en localStorage.");
+                } catch (e) {
+                    console.error("Error guardando datos en localStorage:", e);
+                }
+            }
+
+            function cargarDatos() {
+                try {
+                    const savedEvents = localStorage.getItem('events');
+                    const savedTasks = localStorage.getItem('tasks');
+                    const savedObjectives = localStorage.getItem('objectives');
+
+                    if (savedEvents) Object.assign(events, JSON.parse(savedEvents));
+                    if (savedTasks) Object.assign(tasks, JSON.parse(savedTasks));
+                    if (savedObjectives) Object.assign(objectives, JSON.parse(savedObjectives));
+                    console.log("Datos cargados de localStorage.");
+                } catch (e) {
+                    console.error("Error cargando datos de localStorage:", e);
+                    // Si hay un error, inicializar con datos por defecto
+                    inicializarDatos();
+                }
+
+                // Inicializar si no hay datos
+                if (Object.keys(objectives).length === 0 || !objectives['César Chávez'] || !objectives['César Chávez'].anual) {
+                    inicializarDatos();
+                }
+            }
+            
+            function inicializarDatos() {
+                members.forEach(member => {
+                    events[member] = [];
+                    tasks[member] = [
+                        { id: 't1', title: 'Preparar presentación', objectiveId: 'o1-trimestre', date: '2025-08-10', completed: false, createdAt: '2025-08-01' },
+                        { id: 't2', title: 'Revisar informe de ventas', objectiveId: 'o2-trimestre', date: '2025-08-15', completed: false, createdAt: '2025-08-05' },
+                        { id: 't3', title: 'Enviar correo a clientes', objectiveId: 'o1-trimestre', date: '2025-08-06', completed: false, createdAt: '2025-08-01' },
+                    ];
+                    objectives[member] = {
+                        anual: [
+                            { id: 'o1-anual', title: 'Aumentar ingresos anuales un 15%', progress: 20, completed: false }
+                        ],
+                        trimestre: [
+                            { id: 'o1-trimestre', title: 'Aumentar ventas trimestrales un 10%', progress: 50, completed: false },
+                            { id: 'o2-trimestre', title: 'Lanzar el nuevo producto a finales de año', progress: 10, completed: false }
+                        ],
+                        mes: [
+                            { id: 'o1-mes', title: 'Cerrar 5 nuevos clientes este mes', progress: 75, completed: false }
+                        ]
+                    };
+                });
+                guardarDatos();
+            }
+
+
+            // --- Lógica de Autenticación ---
+            const authModal = document.getElementById('authModal');
+            const editorModeBtn = document.getElementById('editorModeBtn');
+            const readerModeBtn = document.getElementById('readerModeBtn');
+            const passwordForm = document.getElementById('passwordForm');
+            const passwordInput = document.getElementById('passwordInput');
+            const passwordError = document.getElementById('passwordError');
+            const correctPassword = '2736';
+
+            editorModeBtn.onclick = () => {
+                passwordForm.classList.remove('hidden');
+            };
+
+            readerModeBtn.onclick = () => {
+                isEditor = false;
+                authModal.style.display = 'none';
+                renderAll();
+            };
+
+            passwordForm.onsubmit = (e) => {
+                e.preventDefault();
+                if (passwordInput.value === correctPassword) {
+                    isEditor = true;
+                    authModal.style.display = 'none';
+                    renderAll();
+                } else {
+                    passwordError.classList.remove('hidden');
+                }
+            };
+
+            // Mostrar el modal al cargar la página
+            authModal.style.display = 'flex';
+
+            // --- Lógica del Calendario ---
+
+            function renderCalendar(member, view) {
+                const memberId = member.toLowerCase().replace(/á/g, 'a').replace(/é/g, 'e').replace(/ /g, '-');
+                const existingWrapper = document.getElementById(`wrapper-${memberId}`);
+                if (existingWrapper) {
+                    existingWrapper.remove();
+                }
+
+                if (!filteredMembers.includes(member)) {
+                    return;
+                }
+
+                const wrapper = document.createElement('div');
+                wrapper.id = `wrapper-${memberId}`;
+                wrapper.className = 'calendar-wrapper';
+                
+                const header = document.createElement('div');
+                header.className = 'calendar-header';
+                
+                const title = document.createElement('h3');
+                title.className = 'text-xl font-semibold text-gray-800';
+                title.textContent = member;
+
+                const navAndPdf = document.createElement('div');
+                navAndPdf.className = 'flex items-center gap-2';
+
+                const pdfButton = document.createElement('button');
+                pdfButton.textContent = 'Generar PDF';
+                pdfButton.className = 'bg-red-500 hover:bg-red-600 text-white text-xs font-bold py-1 px-2 rounded';
+                pdfButton.onclick = () => generateWeeklyPDF(member);
+                navAndPdf.appendChild(pdfButton);
+
+                const nav = document.createElement('div');
+                nav.className = 'flex gap-2';
+
+                const prevButton = document.createElement('button');
+                prevButton.textContent = '‹';
+                prevButton.className = 'text-gray-600 hover:text-gray-800 font-bold text-2xl';
+                prevButton.onclick = () => {
+                    if (view === 'month') {
+                        currentDate.setMonth(currentDate.getMonth() - 1);
+                    } else if (view === 'week') {
+                        currentDate.setDate(currentDate.getDate() - 7);
+                    } else { 
+                        currentDate.setDate(currentDate.getDate() - 1);
+                    }
+                    renderAllCalendars(view);
+                };
+
+                const nextButton = document.createElement('button');
+                nextButton.textContent = '›';
+                nextButton.className = 'text-gray-600 hover:text-gray-800 font-bold text-2xl';
+                nextButton.onclick = () => {
+                    if (view === 'month') {
+                        currentDate.setMonth(currentDate.getMonth() + 1);
+                    } else if (view === 'week') {
+                        currentDate.setDate(currentDate.getDate() + 7);
+                    } else {
+                        currentDate.setDate(currentDate.getDate() + 1);
+                    }
+                    renderAllCalendars(view);
+                };
+
+                const currentMonthYear = document.createElement('span');
+                currentMonthYear.className = 'text-lg font-medium text-gray-600 mx-2';
+                currentMonthYear.textContent = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(currentDate);
+
+                nav.appendChild(prevButton);
+                nav.appendChild(currentMonthYear);
+                nav.appendChild(nextButton);
+                
+                header.appendChild(title);
+                header.appendChild(navAndPdf);
+                navAndPdf.prepend(nav); 
+                wrapper.appendChild(header);
+
+                const calendarBody = document.createElement('div');
+                calendarBody.id = `calendar-${memberId}`;
+                
+                if (view === 'month') {
+                    renderMonthView(calendarBody, member, memberId);
+                } else if (view === 'week') {
+                    renderWeekView(calendarBody, member, memberId);
+                } else { 
+                    renderDayView(calendarBody, member, memberId);
+                }
+
+                wrapper.appendChild(calendarBody);
+                container.appendChild(wrapper);
+            }
+
+            function renderMonthView(calendarBody, member, memberId) {
+                const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+                const dayHeader = document.createElement('div');
+                dayHeader.className = 'calendar-day-header';
+                dayNames.forEach(day => {
+                    const span = document.createElement('span');
+                    span.textContent = day;
+                    dayHeader.appendChild(span);
+                });
+                calendarBody.appendChild(dayHeader);
+
+                const daysContainer = document.createElement('div');
+                daysContainer.className = 'calendar-days';
+                calendarBody.appendChild(daysContainer);
+
+                const year = currentDate.getFullYear();
+                const month = currentDate.getMonth();
+
+                const firstDayOfMonth = new Date(year, month, 1);
+                const lastDayOfMonth = new Date(year, month + 1, 0);
+
+                const startDay = firstDayOfMonth.getDay();
+                const totalDays = lastDayOfMonth.getDate();
+
+                const prevMonthDays = new Date(year, month, 0).getDate();
+                
+                for (let i = startDay - 1; i >= 0; i--) {
+                    const day = document.createElement('div');
+                    day.className = 'calendar-day other-month';
+                    day.textContent = prevMonthDays - i;
+                    daysContainer.appendChild(day);
+                }
+
+                for (let i = 1; i <= totalDays; i++) {
+                    const day = document.createElement('div');
+                    day.className = 'calendar-day';
+                    day.textContent = i;
+                    
+                    const dayDate = new Date(year, month, i);
+                    if (dayDate.toDateString() === new Date().toDateString()) {
+                        day.classList.add('today');
+                    }
+
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+                    const dailyEvents = events[member] && events[member].filter(event => event.date === dateStr);
+                    dailyEvents && dailyEvents.forEach(event => {
+                        const eventEl = document.createElement('div');
+                        eventEl.className = 'calendar-event';
+                        eventEl.textContent = event.title;
+                        eventEl.setAttribute('draggable', isEditor ? 'true' : 'false');
+                        eventEl.dataset.eventId = event.id;
+                        eventEl.dataset.eventMember = member;
+                        day.appendChild(eventEl);
+                    });
+
+                    if (isEditor) {
+                        day.onclick = (e) => handleDayClick(e, member, dateStr);
+                        day.addEventListener('dragover', (e) => e.preventDefault());
+                        day.addEventListener('drop', (e) => handleDrop(e, member, dateStr));
+                    }
+                    daysContainer.appendChild(day);
+                }
+            }
+
+            function renderWeekView(calendarBody, member, memberId) {
+                const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+                const dayHeader = document.createElement('div');
+                dayHeader.className = 'calendar-day-header';
+                dayNames.forEach(day => {
+                    const span = document.createElement('span');
+                    span.textContent = day;
+                    dayHeader.appendChild(span);
+                });
+                calendarBody.appendChild(dayHeader);
+
+                const daysContainer = document.createElement('div');
+                daysContainer.className = 'calendar-days';
+                calendarBody.appendChild(daysContainer);
+
+                const startOfWeek = new Date(currentDate);
+                startOfWeek.setDate(currentDate.getDate() - currentDate.getDay());
+                
+                for (let i = 0; i < 7; i++) {
+                    const day = document.createElement('div');
+                    day.className = 'calendar-day';
+                    
+                    const dayDate = new Date(startOfWeek);
+                    dayDate.setDate(startOfWeek.getDate() + i);
+                    const year = dayDate.getFullYear();
+                    const month = dayDate.getMonth();
+                    const dayOfMonth = dayDate.getDate();
+
+                    day.textContent = dayOfMonth;
+
+                    if (dayDate.toDateString() === new Date().toDateString()) {
+                        day.classList.add('today');
+                    }
+
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+                    const dailyEvents = events[member] && events[member].filter(event => event.date === dateStr);
+                    dailyEvents && dailyEvents.forEach(event => {
+                        const eventEl = document.createElement('div');
+                        eventEl.className = 'calendar-event';
+                        eventEl.textContent = event.title;
+                        eventEl.setAttribute('draggable', isEditor ? 'true' : 'false');
+                        eventEl.dataset.eventId = event.id;
+                        eventEl.dataset.eventMember = member;
+                        day.appendChild(eventEl);
+                    });
+
+                    if (isEditor) {
+                        day.onclick = (e) => handleDayClick(e, member, dateStr);
+                        day.addEventListener('dragover', (e) => e.preventDefault());
+                        day.addEventListener('drop', (e) => handleDrop(e, member, dateStr));
+                    }
+                    daysContainer.appendChild(day);
+                }
+            }
+
+            function renderDayView(calendarBody, member, memberId) {
+                const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+                const dayHeader = document.createElement('div');
+                dayHeader.className = 'calendar-day-header';
+                const dayName = dayNames[currentDate.getDay()];
+                const daySpan = document.createElement('span');
+                daySpan.textContent = dayName;
+                dayHeader.appendChild(daySpan);
+                calendarBody.appendChild(dayHeader);
+
+                const daysContainer = document.createElement('div');
+                daysContainer.className = 'calendar-days grid-cols-1';
+                calendarBody.appendChild(daysContainer);
+
+                const day = document.createElement('div');
+                day.className = 'calendar-day';
+                const year = currentDate.getFullYear();
+                const month = currentDate.getMonth();
+                const dayOfMonth = currentDate.getDate();
+
+                day.textContent = dayOfMonth;
+
+                if (currentDate.toDateString() === new Date().toDateString()) {
+                    day.classList.add('today');
+                }
+
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+                const dailyEvents = events[member] && events[member].filter(event => event.date === dateStr);
+                dailyEvents && dailyEvents.forEach(event => {
+                    const eventEl = document.createElement('div');
+                    eventEl.className = 'calendar-event';
+                    eventEl.textContent = event.title;
+                    eventEl.setAttribute('draggable', isEditor ? 'true' : 'false');
+                    eventEl.dataset.eventId = event.id;
+                    eventEl.dataset.eventMember = member;
+                    day.appendChild(eventEl);
+                });
+
+                if (isEditor) {
+                    day.onclick = (e) => handleDayClick(e, member, dateStr);
+                    day.addEventListener('dragover', (e) => e.preventDefault());
+                    day.addEventListener('drop', (e) => handleDrop(e, member, dateStr));
+                }
+                daysContainer.appendChild(day);
+            }
+
+            // --- Lógica del Modal y Eventos ---
+            
+            const eventModal = document.getElementById('eventModal');
+            const closeButton = document.querySelector('.close-button');
+            const eventForm = document.getElementById('eventForm');
+            const eventTitleInput = document.getElementById('eventTitle');
+            const eventDateInput = document.getElementById('eventDate');
+            const eventIdInput = document.getElementById('eventId');
+            const eventMemberInput = document.getElementById('eventMember');
+            const modalTitle = document.getElementById('modal-title');
+            const deleteButton = document.getElementById('deleteEvent');
+            let isDragging = false;
+
+            document.addEventListener('dragstart', (e) => {
+                if (isEditor) {
+                    isDragging = true;
+                    e.dataTransfer.setData('text/plain', JSON.stringify({
+                        id: e.target.dataset.eventId,
+                        member: e.target.dataset.eventMember
+                    }));
+                }
+            });
+
+            document.addEventListener('dragend', () => {
+                isDragging = false;
+            });
+
+            function handleDrop(e, targetMember, targetDate) {
+                e.preventDefault();
+                if (!isDragging || !isEditor) return;
+
+                const { id, member } = JSON.parse(e.dataTransfer.getData('text/plain'));
+                
+                const sourceEvents = events[member];
+                const eventToMove = sourceEvents.find(event => event.id === id);
+
+                if (eventToMove) {
+                    const oldMember = member;
+                    
+                    if (oldMember !== targetMember) {
+                        const eventIndex = sourceEvents.findIndex(event => event.id === id);
+                        if (eventIndex !== -1) {
+                             sourceEvents.splice(eventIndex, 1);
+                        }
+                        if (!events[targetMember]) {
+                            events[targetMember] = [];
+                        }
+                        events[targetMember].push({...eventToMove, member: targetMember, date: targetDate });
+                    } else {
+                        eventToMove.date = targetDate;
+                    }
+                    
+                    guardarDatos();
+                    renderAllCalendars(currentView);
+                }
+            }
+
+            function handleDayClick(e, member, dateStr) {
+                if (!isEditor) return;
+                
+                if (e.target.classList.contains('calendar-event')) {
+                    e.stopPropagation();
+                    editEvent(e.target);
+                    return;
+                }
+                
+                modalTitle.textContent = 'Nuevo Evento';
+                eventTitleInput.value = '';
+                eventDateInput.value = dateStr;
+                eventIdInput.value = '';
+                eventMemberInput.value = member;
+                deleteButton.classList.add('hidden');
+                eventModal.style.display = 'flex';
+            }
+
+            function editEvent(eventEl) {
+                const eventId = eventEl.dataset.eventId;
+                const member = eventEl.dataset.eventMember;
+                const event = events[member] && events[member].find(e => e.id === eventId);
+                
+                if (event) {
+                    modalTitle.textContent = 'Editar Evento';
+                    eventTitleInput.value = event.title;
+                    eventDateInput.value = event.date;
+                    eventIdInput.value = event.id;
+                    eventMemberInput.value = member;
+                    deleteButton.classList.remove('hidden');
+                    eventModal.style.display = 'flex';
+                }
+            }
+
+            eventForm.onsubmit = (e) => {
+                e.preventDefault();
+                if (!isEditor) return;
+                const title = eventTitleInput.value;
+                const date = eventDateInput.value;
+                const id = eventIdInput.value;
+                const member = eventMemberInput.value;
+                
+                if (id) {
+                    const eventIndex = events[member].findIndex(event => event.id === id);
+                    if (eventIndex !== -1) {
+                        events[member][eventIndex].title = title;
+                        events[member][eventIndex].date = date;
+                    }
+                } else {
+                    const newId = Date.now().toString();
+                    if (!events[member]) {
+                         events[member] = [];
+                    }
+                    events[member].push({ id: newId, title, date });
+                }
+                
+                guardarDatos();
+                eventModal.style.display = 'none';
+                renderAllCalendars(currentView);
+            };
+
+            deleteButton.onclick = () => {
+                if (!isEditor) return;
+                const id = eventIdInput.value;
+                const member = eventMemberInput.value;
+                
+                const eventIndex = events[member].findIndex(event => event.id === id);
+                if (eventIndex !== -1) {
+                    events[member].splice(eventIndex, 1);
+                }
+                
+                guardarDatos();
+                eventModal.style.display = 'none';
+                renderAllCalendars(currentView);
+            };
+
+            closeButton.onclick = () => {
+                eventModal.style.display = 'none';
+            };
+
+            window.onclick = (event) => {
+                if (event.target == eventModal) {
+                    eventModal.style.display = 'none';
+                }
+            };
+            
+            // --- Objective and Task Logic ---
+
+            let currentObjectiveView = 'anual';
+
+            function renderObjectives() {
+                objectivesContainer.innerHTML = '';
+                filteredMembers.forEach(member => {
+                    const objectiveCard = document.createElement('div');
+                    objectiveCard.className = 'objective-card';
+                    
+                    const header = document.createElement('div');
+                    header.className = 'flex justify-between items-center mb-4';
+
+                    const title = document.createElement('h3');
+                    title.className = 'text-xl font-semibold';
+                    title.textContent = `Objetivos de ${member}`;
+                    header.appendChild(title);
+                    
+                    if (isEditor) {
+                        const addButton = document.createElement('button');
+                        addButton.textContent = '+';
+                        addButton.className = 'bg-blue-500 hover:bg-blue-600 text-white font-bold w-8 h-8 rounded-full';
+                        addButton.onclick = () => openObjectiveModal('add', member);
+                        header.appendChild(addButton);
+                    }
+                    objectiveCard.appendChild(header);
+                    
+                    const tabs = document.createElement('div');
+                    tabs.className = 'objective-tabs';
+                    const tabAnual = document.createElement('button');
+                    tabAnual.textContent = 'Anual';
+                    tabAnual.onclick = () => { currentObjectiveView = 'anual'; renderObjectives(); };
+                    const tabTrimestre = document.createElement('button');
+                    tabTrimestre.textContent = 'Trimestre';
+                    tabTrimestre.onclick = () => { currentObjectiveView = 'trimestre'; renderObjectives(); };
+                    const tabMes = document.createElement('button');
+                    tabMes.textContent = 'Mensual';
+                    tabMes.onclick = () => { currentObjectiveView = 'mes'; renderObjectives(); };
+                    tabAnual.classList.toggle('active', currentObjectiveView === 'anual');
+                    tabTrimestre.classList.toggle('active', currentObjectiveView === 'trimestre');
+                    tabMes.classList.toggle('active', currentObjectiveView === 'mes');
+                    tabs.appendChild(tabAnual);
+                    tabs.appendChild(tabTrimestre);
+                    tabs.appendChild(tabMes);
+                    objectiveCard.appendChild(tabs);
+
+                    const objectiveList = document.createElement('ul');
+                    const currentObjectives = objectives[member] && objectives[member][currentObjectiveView] || [];
+                    currentObjectives.forEach(objective => {
+                        const objectiveItem = document.createElement('li');
+                        objectiveItem.className = 'mb-4';
+                        
+                        const objectiveText = document.createElement('div');
+                        objectiveText.className = 'objective-item';
+                        objectiveText.textContent = objective.title;
+                        if (isEditor) {
+                            objectiveText.onclick = () => openObjectiveModal('edit', member, objective);
+                        }
+                        objectiveItem.appendChild(objectiveText);
+
+                        const progressBarContainer = document.createElement('div');
+                        progressBarContainer.className = 'progress-bar';
+                        const progressBarFill = document.createElement('div');
+                        progressBarFill.className = `progress-fill bg-${objective.completed ? 'green' : 'blue'}-500`;
+                        progressBarFill.style.width = `${objective.progress}%`;
+                        progressBarContainer.appendChild(progressBarFill);
+                        objectiveItem.appendChild(progressBarContainer);
+
+                        const progressInfo = document.createElement('div');
+                        progressInfo.className = 'flex justify-between text-sm text-gray-500 mt-1';
+                        const progressText = document.createElement('span');
+                        progressText.textContent = `Avance: ${objective.progress}%`;
+                        const statusText = document.createElement('span');
+                        statusText.textContent = objective.completed ? 'Cumplido ✅' : 'En curso...';
+                        progressInfo.appendChild(progressText);
+                        progressInfo.appendChild(statusText);
+                        objectiveItem.appendChild(progressInfo);
+                        
+                        objectiveList.appendChild(objectiveItem);
+                    });
+                    objectiveCard.appendChild(objectiveList);
+                    objectivesContainer.appendChild(objectiveCard);
+                });
+            }
+
+            function renderTasks() {
+                tasksContainer.innerHTML = '';
+                filteredMembers.forEach(member => {
+                    const taskCard = document.createElement('div');
+                    taskCard.className = 'task-card';
+                    
+                    const header = document.createElement('div');
+                    header.className = 'flex justify-between items-center mb-4';
+                    const title = document.createElement('h3');
+                    title.className = 'text-xl font-semibold';
+                    title.textContent = `Tareas de ${member}`;
+                    header.appendChild(title);
+
+                    const pdfButton = document.createElement('button');
+                    pdfButton.textContent = 'Generar PDF';
+                    pdfButton.className = 'bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded';
+                    pdfButton.onclick = () => generateTaskPDF(member);
+                    header.appendChild(pdfButton);
+                    taskCard.appendChild(header);
+                    
+                    if (isEditor) {
+                        const form = document.createElement('form');
+                        form.className = 'flex flex-col gap-2 mb-4';
+                        form.onsubmit = (e) => {
+                            e.preventDefault();
+                            if (!isEditor) return;
+                            const taskTitle = e.target.querySelector('#task-title').value.trim();
+                            const taskObjectiveId = e.target.querySelector('#task-objective').value;
+                            const taskDate = e.target.querySelector('#task-date').value;
+
+                            if (taskTitle && taskObjectiveId && taskDate) {
+                                const newObjective = objectives[member] && objectives[member].trimestre.find(o => o.id === taskObjectiveId);
+                                const newTaskTitle = newObjective ? `[${newObjective.title.substring(0, 10)}...] ${taskTitle}` : taskTitle;
+
+                                const newTask = { 
+                                    id: Date.now().toString(),
+                                    title: taskTitle, 
+                                    objectiveId: taskObjectiveId, 
+                                    date: taskDate, 
+                                    completed: false,
+                                    createdAt: new Date().toISOString().split('T')[0]
+                                };
+
+                                if (!tasks[member]) {
+                                    tasks[member] = [];
+                                }
+
+                                tasks[member].push(newTask);
+                                if (!events[member]) {
+                                    events[member] = [];
+                                }
+                                events[member].push({ id: newTask.id, title: newTaskTitle, date: taskDate });
+                                
+                                guardarDatos();
+                                e.target.reset();
+                                renderAll();
+                            }
+                        };
+
+                        const taskInput = document.createElement('input');
+                        taskInput.id = 'task-title';
+                        taskInput.type = 'text';
+                        taskInput.placeholder = 'Descripción de la tarea...';
+                        taskInput.className = 'shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300';
+                        form.appendChild(taskInput);
+
+                        const objectiveSelect = document.createElement('select');
+                        objectiveSelect.id = 'task-objective';
+                        objectiveSelect.className = 'shadow border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300';
+                        if (objectives[member] && objectives[member].trimestre) {
+                            objectives[member].trimestre.forEach(objective => { 
+                                const option = document.createElement('option');
+                                option.value = objective.id;
+                                option.textContent = objective.title;
+                                objectiveSelect.appendChild(option);
+                            });
+                        }
+                        form.appendChild(objectiveSelect);
+
+                        const dateInput = document.createElement('input');
+                        dateInput.id = 'task-date';
+                        dateInput.type = 'date';
+                        dateInput.className = 'shadow border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:ring focus:border-blue-300';
+                        form.appendChild(dateInput);
+
+                        const addButton = document.createElement('button');
+                        addButton.type = 'submit';
+                        addButton.textContent = 'Agregar Tarea';
+                        addButton.className = 'bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded';
+                        form.appendChild(addButton);
+                        taskCard.appendChild(form);
+                    }
+
+                    const taskList = document.createElement('div');
+                    tasks[member] && tasks[member].forEach(task => {
+                        const objective = objectives[member] && objectives[member].trimestre.find(o => o.id === task.objectiveId);
+                        const objectiveTitle = objective ? objective.title : 'Sin Objetivo';
+                        const taskItem = document.createElement('div');
+                        taskItem.className = `task-item ${task.completed ? 'completed' : ''}`;
+                        taskItem.dataset.taskId = task.id;
+                        const taskTitleWrapper = document.createElement('div');
+                        taskTitleWrapper.className = 'flex justify-between items-center';
+                        
+                        const checkbox = document.createElement('input');
+                        checkbox.type = 'checkbox';
+                        checkbox.className = 'mr-2';
+                        checkbox.checked = task.completed;
+                        if (isEditor) {
+                             checkbox.onclick = () => toggleTaskCompletion(member, task.id);
+                        } else {
+                            checkbox.disabled = true;
+                        }
+                        
+                        const taskText = document.createElement('span');
+                        taskText.className = 'task-title flex-grow';
+                        taskText.innerHTML = `[${objectiveTitle}] - ${task.title}`;
+                        
+                        const statusSpan = document.createElement('span');
+                        const today = new Date().toISOString().split('T')[0];
+                        const isOverdue = !task.completed && task.date < today;
+                        statusSpan.className = `task-status ${isOverdue ? 'status-overdue' : 'status-inprogress'}`;
+                        statusSpan.textContent = isOverdue ? 'Vencida' : 'En curso';
+                        taskTitleWrapper.appendChild(checkbox);
+                        taskTitleWrapper.appendChild(taskText);
+                        taskTitleWrapper.appendChild(statusSpan);
+                        const taskInfo = document.createElement('div');
+                        taskInfo.className = 'task-info';
+                        taskInfo.innerHTML = `Fecha Programada: ${task.date} | Creada: ${task.createdAt}`;
+                        taskItem.appendChild(taskTitleWrapper);
+                        taskItem.appendChild(taskInfo);
+                        taskList.appendChild(taskItem);
+                    });
+                    taskCard.appendChild(taskList);
+                    tasksContainer.appendChild(taskCard);
+                });
+            }
+
+            // --- PDF Generation Logic ---
+            function generateTaskPDF(member) {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                const pendingTasks = tasks[member] && tasks[member].filter(task => !task.completed);
+                let y = 20;
+                doc.setFontSize(18);
+                doc.text(`Tareas Pendientes de ${member}`, 10, y);
+                y += 10;
+                doc.setFontSize(12);
+                if (!pendingTasks || pendingTasks.length === 0) {
+                    doc.text('No hay tareas pendientes.', 10, y);
+                } else {
+                    pendingTasks.forEach(task => {
+                        const objective = objectives[member] && objectives[member].trimestre.find(o => o.id === task.objectiveId);
+                        const objectiveTitle = objective ? objective.title : 'Sin objetivo';
+                        const taskText = `• Tarea: ${task.title}\n  - Objetivo: ${objectiveTitle}\n  - Fecha: ${task.date}\n  - Creada: ${task.createdAt}\n  - Estado: ${!task.completed && task.date < new Date().toISOString().split('T')[0] ? 'Vencida' : 'En curso'}`;
+                        doc.text(taskText, 15, y);
+                        y += 25;
+                    });
+                }
+                doc.save(`Tareas_pendientes_${member.replace(/ /g, '_')}.pdf`);
+            }
+
+            function generateWeeklyPDF(member) {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                const startOfWeek = new Date(currentDate);
+                startOfWeek.setDate(currentDate.getDate() - currentDate.getDay());
+                const endOfWeek = new Date(startOfWeek);
+                endOfWeek.setDate(startOfWeek.getDate() + 6);
+                const formattedStartDate = startOfWeek.toLocaleDateString('es-ES');
+                const formattedEndDate = endOfWeek.toLocaleDateString('es-ES');
+                let y = 20;
+                doc.setFontSize(18);
+                doc.text(`Programación Semanal de ${member}`, 10, y);
+                y += 10;
+                doc.setFontSize(12);
+                doc.text(`Semana del ${formattedStartDate} al ${formattedEndDate}`, 10, y);
+                y += 10;
+
+                const eventsThisWeek = events[member] && events[member].filter(event => {
+                    const eventDate = new Date(event.date);
+                    return eventDate >= startOfWeek && eventDate <= endOfWeek;
+                }).sort((a, b) => new Date(a.date) - new Date(b.date));
+
+                if (!eventsThisWeek || eventsThisWeek.length === 0) {
+                    doc.text('No hay eventos programados para esta semana.', 10, y);
+                } else {
+                    eventsThisWeek.forEach(event => {
+                        const eventDate = new Date(event.date).toLocaleDateString('es-ES');
+                        const eventText = `• Evento: ${event.title}\n  - Fecha: ${eventDate}`;
+                        doc.text(eventText, 15, y);
+                        y += 15;
+                    });
+                }
+                doc.save(`Programacion_semanal_${member.replace(/ /g, '_')}.pdf`);
+            }
+
+
+            function toggleTaskCompletion(member, taskId) {
+                if (!isEditor) return;
+                const task = tasks[member] && tasks[member].find(t => t.id === taskId);
+                if (task) {
+                    task.completed = !task.completed;
+                    
+                    guardarDatos();
+                    renderAll();
+                }
+            }
+            
+            // --- Objective Modal Logic ---
+            
+            const objectiveModal = document.getElementById('objectiveModal');
+            const closeObjectiveModalButton = document.getElementById('closeObjectiveModal');
+            const objectiveForm = document.getElementById('objectiveForm');
+            const objectiveModalTitle = document.getElementById('objective-modal-title');
+            const objectiveTitleInput = document.getElementById('objectiveTitle');
+            const objectiveTypeSelect = document.getElementById('objectiveType');
+            const objectiveProgressInput = document.getElementById('objectiveProgress');
+            const objectiveIdInput = document.getElementById('objectiveId');
+            const objectiveMemberInput = document.getElementById('objectiveMember');
+
+            function openObjectiveModal(mode, member, objective = null) {
+                if (!isEditor) return;
+                objectiveMemberInput.value = member;
+                if (mode === 'add') {
+                    objectiveModalTitle.textContent = 'Nuevo Objetivo';
+                    objectiveIdInput.value = '';
+                    objectiveTitleInput.value = '';
+                    objectiveTypeSelect.value = 'trimestre';
+                    objectiveProgressInput.value = 0;
+                } else if (mode === 'edit' && objective) {
+                    objectiveModalTitle.textContent = 'Editar Objetivo';
+                    objectiveIdInput.value = objective.id;
+                    objectiveTitleInput.value = objective.title;
+                    objectiveTypeSelect.value = currentObjectiveView;
+                    objectiveProgressInput.value = objective.progress;
+                }
+                objectiveModal.style.display = 'flex';
+            }
+
+            objectiveForm.onsubmit = (e) => {
+                e.preventDefault();
+                if (!isEditor) return;
+                const member = objectiveMemberInput.value;
+                const id = objectiveIdInput.value;
+                const title = objectiveTitleInput.value;
+                const type = objectiveTypeSelect.value;
+                const progress = parseInt(objectiveProgressInput.value, 10);
+                const completed = progress === 100;
+
+                const objectiveData = { title, progress, completed };
+
+                if (id) {
+                    const objectiveIndex = objectives[member][type].findIndex(o => o.id === id);
+                    if (objectiveIndex !== -1) {
+                        objectives[member][type][objectiveIndex] = { ...objectives[member][type][objectiveIndex], ...objectiveData, id: id };
+                    }
+                } else {
+                    const newId = Date.now().toString();
+                    if (!objectives[member]) {
+                        objectives[member] = {};
+                    }
+                    if (!objectives[member][type]) {
+                        objectives[member][type] = [];
+                    }
+                    objectives[member][type].push({ ...objectiveData, id: newId });
+                }
+                
+                guardarDatos();
+                objectiveModal.style.display = 'none';
+                renderAll();
+            };
+
+            closeObjectiveModalButton.onclick = () => {
+                objectiveModal.style.display = 'none';
+            };
+
+            window.onclick = (event) => {
+                if (event.target == objectiveModal) {
+                    objectiveModal.style.display = 'none';
+                }
+            };
+
+            // --- Lógica de Filtros y Control ---
+            
+            function renderMemberFilters() {
+                memberFiltersContainer.innerHTML = '';
+                members.forEach(member => {
+                    const memberId = member.toLowerCase().replace(/á/g, 'a').replace(/é/g, 'e').replace(/ /g, '-');
+                    const checkboxDiv = document.createElement('div');
+                    checkboxDiv.className = 'flex items-center';
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.id = `filter-${memberId}`;
+                    checkbox.checked = true;
+                    checkbox.className = 'mr-2';
+                    checkbox.onchange = () => updateFilteredMembers();
+                    const label = document.createElement('label');
+                    label.htmlFor = `filter-${memberId}`;
+                    label.textContent = member;
+                    checkboxDiv.appendChild(checkbox);
+                    checkboxDiv.appendChild(label);
+                    memberFiltersContainer.appendChild(checkboxDiv);
+                });
+            }
+
+            function updateFilteredMembers() {
+                const checkboxes = memberFiltersContainer.querySelectorAll('input[type="checkbox"]');
+                filteredMembers = [];
+                checkboxes.forEach(checkbox => {
+                    if (checkbox.checked) {
+                        const memberName = members.find(m => m.toLowerCase().replace(/á/g, 'a').replace(/é/g, 'e').replace(/ /g, '-') === checkbox.id.replace('filter-', ''));
+                        if (memberName) filteredMembers.push(memberName);
+                    }
+                });
+                renderAll();
+            }
+
+            let currentView = 'month';
+
+            function renderAll() {
+                cargarDatos();
+                renderObjectives();
+                renderTasks();
+                renderAllCalendars('month');
+            }
+
+            function renderAllCalendars(view) {
+                container.innerHTML = '';
+                currentView = view;
+                filteredMembers.forEach(member => renderCalendar(member, view));
+            }
+            
+            renderMemberFilters();
+            renderAll();
+
+            document.getElementById('view-month').onclick = () => renderAllCalendars('month');
+            document.getElementById('view-week').onclick = () => renderAllCalendars('week');
+            document.getElementById('view-day').onclick = () => renderAllCalendars('day');
+        });
+    </script>
+</body>
+</html>
